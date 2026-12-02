@@ -8,16 +8,17 @@ import {
   WeeklyProgress,
   ChatMessage,
   ProjectNotification,
+  PaymentTerm,
 } from './types/project';
-import { INITIAL_PROJECTS, INITIAL_NOTIFICATIONS } from './data/mockData';
+import { INITIAL_PROJECTS, INITIAL_NOTIFICATIONS, RAB_MILESTONES_RIA } from './data/mockData';
 import { playNotificationSound } from './utils/audio';
-import { auth, signInWithGoogle, signOutUser } from './firebase';
+import { auth, signInWithCredentials, signOutUser, SUPERVISOR_AUTH_DOMAIN } from './firebase';
 import {
   seedProjectIfMissing,
   subscribeToProjectData,
   updateMilestoneInDb,
   addWeeklyRecordInDb,
-  savePhotoInDb,
+  savePhotosBatchInDb,
   sendMessageInDb,
   createNotificationInDb,
   markNotificationReadInDb,
@@ -26,6 +27,10 @@ import {
   deleteWeeklyRecordInDb,
   deleteMessageInDb,
   deleteNotificationInDb,
+  updatePhotoInDb,
+  updateWeeklyRecordInDb,
+  syncRabMilestonesInDb,
+  updatePaymentTermStatusInDb,
 } from './services/projectService';
 import { Header } from './components/Header';
 import { BottomNav, MainTab } from './components/BottomNav';
@@ -63,11 +68,13 @@ export default function App() {
   const [signedInEmail, setSignedInEmail] = useState<string | null>(null);
   const [isAuthorizedEditor, setIsAuthorizedEditor] = useState(false);
 
-  const activeRole: UserRole = isAuthorizedEditor ? 'pengawas' : 'klien';
-  const isSupervisorEntryUrl = useMemo(() => {
+  const isConsumerShareLink = useMemo(() => {
     const params = new URLSearchParams(window.location.search);
-    return params.get('mode') === 'pengawas' || params.get('login') === '1';
+    return params.get('view') === 'klien' || params.get('share') === '1';
   }, []);
+
+  const activeRole: UserRole =
+    isAuthorizedEditor && !isConsumerShareLink ? 'pengawas' : 'klien';
 
   const [project, setProject] = useState<Project>(INITIAL_PROJECTS[0]);
   const [notifications, setNotifications] = useState<ProjectNotification[]>(INITIAL_NOTIFICATIONS);
@@ -82,6 +89,7 @@ export default function App() {
   const [isPdfModalOpen, setIsPdfModalOpen] = useState(false);
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
+  const [photoIdToEdit, setPhotoIdToEdit] = useState<string | null>(null);
   const [soundEnabled] = useState(true);
 
   const [activeToast, setActiveToast] = useState<{
@@ -98,7 +106,14 @@ export default function App() {
   // Listen to Firebase Auth state continuously across sessions
   useEffect(() => {
     const unsubscribeAuth = onAuthStateChanged(auth, async (user) => {
-      if (!user || !user.emailVerified) {
+      const emailLower = user?.email?.toLowerCase() || '';
+      const isSupervisorUser =
+        Boolean(user) &&
+        !user?.isAnonymous &&
+        (emailLower === `hooniyanid@${SUPERVISOR_AUTH_DOMAIN}` ||
+          (Boolean(user?.emailVerified) && emailLower === 'hooniyanbuild@gmail.com'));
+
+      if (!user || !isSupervisorUser) {
         setSignedInEmail(null);
         setIsAuthorizedEditor(false);
 
@@ -157,6 +172,20 @@ export default function App() {
       unsubscribe();
     };
   }, []);
+
+  // Automatically upgrade legacy 9-milestone seed to 17 RAB items when no progress is recorded yet
+  useEffect(() => {
+    if (!isAuthorizedEditor || isLoadingDb) return;
+    if (
+      project.milestones.length > 0 &&
+      project.milestones.length !== RAB_MILESTONES_RIA.length &&
+      project.milestones.every((m) => m.progressPercent === 0)
+    ) {
+      syncRabMilestonesInDb(project.id, RAB_MILESTONES_RIA, project.milestones).catch((err) => {
+        setDbError(err instanceof Error ? err : new Error(String(err)));
+      });
+    }
+  }, [isAuthorizedEditor, isLoadingDb, project.id, project.milestones]);
 
   const effectiveNotifications = useMemo(() => {
     if (activeRole === 'pengawas') return notifications;
@@ -254,13 +283,13 @@ export default function App() {
     }
   };
 
-  const handleSavePhoto = async (
-    photo: SitePhoto,
+  const handleSavePhotos = async (
+    photosToSave: SitePhoto[],
     milestoneUpdate?: PhotoMilestoneUpdate
   ) => {
-    if (!isAuthorizedEditor) return;
+    if (!isAuthorizedEditor || photosToSave.length === 0) return;
     try {
-      await savePhotoInDb(project.id, photo);
+      await savePhotosBatchInDb(project.id, photosToSave);
       if (milestoneUpdate) {
         await updateMilestoneInDb(
           project.id,
@@ -279,10 +308,15 @@ export default function App() {
       } catch {
         // ignore
       }
+      const firstPhoto = photosToSave[0];
+      const countLabel =
+        photosToSave.length > 1
+          ? `${photosToSave.length} Foto Lapangan Baru`
+          : 'Foto Lapangan Baru';
       const notifDesc = milestoneUpdate
-        ? `${photo.title} • ${milestoneUpdate.milestoneName} (${milestoneUpdate.progressPercent}%)`
-        : photo.title;
-      await triggerNotification('Foto Lapangan Baru', notifDesc, 'foto', 'galeri');
+        ? `${firstPhoto.title} • ${milestoneUpdate.milestoneName} (${milestoneUpdate.progressPercent}%)`
+        : firstPhoto.title;
+      await triggerNotification(countLabel, notifDesc, 'foto', 'galeri');
     } catch (err) {
       setDbError(err instanceof Error ? err : new Error(String(err)));
     }
@@ -354,12 +388,59 @@ export default function App() {
     }
   };
 
-  const handleGoogleLogin = async () => {
-    const cred = await signInWithGoogle();
-    if (cred.user && !cred.user.emailVerified) {
-      await signOutUser();
-      throw new Error('email-not-verified');
+  const handleUpdatePhoto = async (
+    photoId: string,
+    updates: {
+      title: string;
+      description: string;
+      phaseName: string;
+      date?: string;
+      time?: string;
     }
+  ) => {
+    if (!isAuthorizedEditor) return;
+    try {
+      await updatePhotoInDb(project.id, photoId, updates);
+    } catch (err) {
+      setDbError(err instanceof Error ? err : new Error(String(err)));
+    }
+  };
+
+  const handleUpdateWeeklyRecord = async (
+    record: WeeklyProgress,
+    isLatestWeek: boolean
+  ) => {
+    if (!isAuthorizedEditor) return;
+    try {
+      await updateWeeklyRecordInDb(project.id, record, isLatestWeek);
+    } catch (err) {
+      setDbError(err instanceof Error ? err : new Error(String(err)));
+    }
+  };
+
+  const handleSyncRabMilestones = async () => {
+    if (!isAuthorizedEditor) return;
+    try {
+      await syncRabMilestonesInDb(project.id, RAB_MILESTONES_RIA, project.milestones);
+    } catch (err) {
+      setDbError(err instanceof Error ? err : new Error(String(err)));
+    }
+  };
+
+  const handleUpdatePaymentTermStatus = async (
+    termIndex: number,
+    status: PaymentTerm['status']
+  ) => {
+    if (!isAuthorizedEditor) return;
+    try {
+      await updatePaymentTermStatusInDb(project.id, termIndex, status);
+    } catch (err) {
+      setDbError(err instanceof Error ? err : new Error(String(err)));
+    }
+  };
+
+  const handleLogin = async (username: string, password: string) => {
+    await signInWithCredentials(username, password);
   };
 
   const handleSignOut = async () => {
@@ -373,7 +454,7 @@ export default function App() {
         currentProject={project}
         activeRole={activeRole}
         signedInEmail={signedInEmail}
-        showLoginButton={isSupervisorEntryUrl}
+        showLoginButton={!isConsumerShareLink}
         notifications={effectiveNotifications}
         onOpenNotifications={() => setIsNotificationOpen(true)}
         onOpenLogin={() => setIsLoginModalOpen(true)}
@@ -382,7 +463,7 @@ export default function App() {
       />
 
       {/* 2. Main Content */}
-      <main className="flex-1 px-3 sm:px-6 pt-4 pb-16 sm:pb-8">
+      <main className="flex-1 px-3 sm:px-6 lg:px-10 pt-4 pb-16 sm:pb-8">
         <BottomNav
           activeTab={activeTab}
           onChangeTab={setActiveTab}
@@ -391,7 +472,7 @@ export default function App() {
         />
 
         {isLoadingDb && (
-          <div className="max-w-2xl lg:max-w-4xl mx-auto mb-4 bg-[#282929] border border-[#444545] rounded-2xl px-4 py-3 text-xs text-gray-300 text-center">
+          <div className="w-full max-w-[1600px] mx-auto mb-4 bg-[#282929] border border-[#444545] rounded-2xl px-4 py-3 text-xs text-gray-300 text-center">
             Menyinkronkan data proyek...
           </div>
         )}
@@ -415,6 +496,11 @@ export default function App() {
             }}
             onOpenPdf={() => setIsPdfModalOpen(true)}
             onOpenUpload={() => setIsUploadModalOpen(true)}
+            onEditLatestPhoto={(photoId) => {
+              setPhotoIdToEdit(photoId);
+              setActiveTab('galeri');
+            }}
+            onUpdatePaymentTermStatus={handleUpdatePaymentTermStatus}
             currentRole={activeRole}
           />
         )}
@@ -424,6 +510,7 @@ export default function App() {
           <ProgressView
             weeklyRecords={project.weeklyRecords}
             milestones={project.milestones}
+            targetRabCount={RAB_MILESTONES_RIA.length}
             currentProgress={project.currentProgress}
             plannedProgress={project.plannedProgress}
             currentWeek={project.currentWeek}
@@ -433,7 +520,9 @@ export default function App() {
             activeSubTab={progressSubTab}
             onChangeSubTab={setProgressSubTab}
             onUpdateMilestone={handleUpdateMilestone}
+            onSyncRabMilestones={handleSyncRabMilestones}
             onAddWeeklyRecord={handleAddWeeklyRecord}
+            onUpdateWeeklyRecord={handleUpdateWeeklyRecord}
             onDeleteWeeklyRecord={handleDeleteWeeklyRecord}
           />
         )}
@@ -442,9 +531,13 @@ export default function App() {
         {activeTab === 'galeri' && (
           <PhotoGalleryTab
             photos={project.photos}
+            milestones={project.milestones}
             currentRole={activeRole}
+            initialEditPhotoId={photoIdToEdit}
+            onClearInitialEditPhoto={() => setPhotoIdToEdit(null)}
             onOpenUploadModal={() => setIsUploadModalOpen(true)}
             onDeletePhoto={handleDeletePhoto}
+            onUpdatePhoto={handleUpdatePhoto}
           />
         )}
 
@@ -489,7 +582,7 @@ export default function App() {
       <LoginModal
         isOpen={isLoginModalOpen}
         onClose={() => setIsLoginModalOpen(false)}
-        onGoogleLogin={handleGoogleLogin}
+        onLogin={handleLogin}
       />
 
       <ShareModal
@@ -532,7 +625,7 @@ export default function App() {
         onClose={() => setIsUploadModalOpen(false)}
         milestones={project.milestones}
         supervisorName={project.supervisorName}
-        onSavePhoto={handleSavePhoto}
+        onSavePhotos={handleSavePhotos}
       />
 
       <PdfReportModal

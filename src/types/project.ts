@@ -4,12 +4,15 @@ export interface Milestone {
   id: string;
   name: string;
   category: 'persiapan' | 'struktur' | 'arsitektur' | 'mep' | 'finishing';
-  weight: number; // in percent (e.g., 15%)
+  weight: number; // in percent (e.g., 3.59%)
+  spkMonth?: number; // 1..4 matching SPK schedule
   startDate: string;
   targetEndDate: string;
   actualEndDate?: string;
   status: 'selesai' | 'dalam_pengerjaan' | 'tertunda' | 'belum_mulai';
   progressPercent: number; // 0 - 100
+  completedUnits?: number; // e.g. 0..16 titik pondasi footplat
+  checkedSubItems?: string[]; // sub-task IDs completed
   supervisorNotes?: string;
 }
 
@@ -48,6 +51,10 @@ export interface SitePhoto {
   beforeImageUrl?: string; // for before-after comparison
   date: string;
   time: string;
+  takenDate?: string; // ISO YYYY-MM-DD
+  milestoneId?: string;
+  spkMonth?: number; // 1..4
+  weekNumber?: number; // 1..17
   phaseName: string;
   category: string;
   supervisorName: string;

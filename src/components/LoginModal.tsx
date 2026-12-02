@@ -1,22 +1,28 @@
 import React, { useState, useEffect } from 'react';
-import { X, HardHat, Eye } from 'lucide-react';
+import { X, HardHat, Eye, EyeOff, User, Lock, LogIn } from 'lucide-react';
 
 interface LoginModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onGoogleLogin: () => Promise<void>;
+  onLogin: (username: string, password: string) => Promise<void>;
 }
 
 export const LoginModal: React.FC<LoginModalProps> = ({
   isOpen,
   onClose,
-  onGoogleLogin,
+  onLogin,
 }) => {
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
   useEffect(() => {
     if (isOpen) {
+      setUsername('');
+      setPassword('');
+      setShowPassword(false);
       setErrorMsg('');
       setIsLoading(false);
     }
@@ -24,11 +30,26 @@ export const LoginModal: React.FC<LoginModalProps> = ({
 
   if (!isOpen) return null;
 
-  const handleLogin = async () => {
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanUser = username.trim();
+    if (!cleanUser) {
+      setErrorMsg('User wajib diisi.');
+      return;
+    }
+    if (!cleanUser.includes('@') && !/^[a-zA-Z0-9._\s-]+$/.test(cleanUser)) {
+      setErrorMsg('User hanya boleh berisi huruf, angka, spasi, titik, garis bawah, atau tanda hubung.');
+      return;
+    }
+    if (password.length < 6) {
+      setErrorMsg('Password minimal 6 karakter.');
+      return;
+    }
+
     setIsLoading(true);
     setErrorMsg('');
     try {
-      await onGoogleLogin();
+      await onLogin(cleanUser, password);
     } catch (err: unknown) {
       const code =
         typeof err === 'object' && err !== null && 'code' in err
@@ -37,24 +58,25 @@ export const LoginModal: React.FC<LoginModalProps> = ({
       const msg = err instanceof Error ? err.message : '';
       const combined = `${code} ${msg}`;
 
-      if (combined.includes('popup-closed-by-user') || combined.includes('cancelled-popup-request')) {
-        return;
-      }
-
-      if (combined.includes('unauthorized-domain')) {
+      if (combined.includes('operation-not-allowed')) {
         setErrorMsg(
-          `Domain "${window.location.hostname}" belum ditambahkan di Firebase Authentication → Settings → Authorized domains.`
+          'Akses User & Password belum diaktifkan di pengaturan Authentication Firebase Console.'
         );
-      } else if (combined.includes('popup-blocked')) {
-        setErrorMsg(
-          'Popup login diblokir oleh browser. Izinkan pop-up di Safari/Chrome atau buka link langsung di Safari (bukan browser dalam WhatsApp).'
-        );
-      } else if (combined.includes('email-not-verified')) {
-        setErrorMsg('Akun Google ini belum memiliki email terverifikasi.');
+      } else if (combined.includes('invalid-email')) {
+        setErrorMsg('Format user tidak valid.');
+      } else if (
+        combined.includes('invalid-credential') ||
+        combined.includes('wrong-password') ||
+        combined.includes('user-not-found') ||
+        combined.includes('invalid-login-credentials')
+      ) {
+        setErrorMsg('User atau password salah. Pastikan akun pengawas sudah terdaftar dan kata sandi benar.');
+      } else if (combined.includes('too-many-requests')) {
+        setErrorMsg('Terlalu banyak percobaan login. Tunggu sebentar lalu coba lagi.');
       } else if (combined.includes('network-request-failed')) {
         setErrorMsg('Koneksi internet bermasalah. Periksa jaringan lalu coba lagi.');
       } else {
-        setErrorMsg(`Gagal masuk dengan Google${code ? ` (${code})` : ''}. Silakan coba lagi.`);
+        setErrorMsg(`Gagal masuk${code ? ` (${code})` : ''}. Silakan coba lagi.`);
       }
     } finally {
       setIsLoading(false);
@@ -84,42 +106,71 @@ export const LoginModal: React.FC<LoginModalProps> = ({
           </button>
         </div>
 
-        <div className="p-5 space-y-4 text-xs">
+        <form onSubmit={handleSubmit} className="p-5 space-y-3.5 text-xs">
           <p className="text-gray-300 leading-relaxed">
-            Masuk menggunakan akun Google pribadi Anda sebagai pengawas untuk mengisi progres tahapan, rekap mingguan, dan foto lapangan secara terus-menerus.
+            Masuk dengan <strong className="text-white">User</strong> dan <strong className="text-white">Password</strong> pengawas untuk mengelola progres proyek dan unggah foto lapangan.
           </p>
 
           {errorMsg && (
-            <div className="bg-red-500/10 border border-red-500/30 text-red-300 rounded-xl p-2.5 text-[11px]">
+            <div className="bg-red-500/10 border border-red-500/30 text-red-300 rounded-xl p-2.5 text-[11px] leading-relaxed">
               {errorMsg}
             </div>
           )}
 
+          <div>
+            <label className="block text-gray-300 font-semibold mb-1.5">
+              User
+            </label>
+            <div className="relative flex items-center">
+              <User className="w-4 h-4 text-gray-400 absolute left-3 pointer-events-none" />
+              <input
+                type="text"
+                required
+                autoFocus
+                autoCapitalize="none"
+                autoCorrect="off"
+                autoComplete="username"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder="Contoh: hooniyan id"
+                className="w-full bg-[#202121] border border-[#3d3e3e] focus:border-[#f95700] rounded-xl pl-9 pr-3 py-2.5 text-white outline-none"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-gray-300 font-semibold mb-1.5">
+              Password
+            </label>
+            <div className="relative flex items-center">
+              <Lock className="w-4 h-4 text-gray-400 absolute left-3 pointer-events-none" />
+              <input
+                type={showPassword ? 'text' : 'password'}
+                required
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Masukkan password..."
+                className="w-full bg-[#202121] border border-[#3d3e3e] focus:border-[#f95700] rounded-xl pl-9 pr-10 py-2.5 text-white outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                className="absolute right-2.5 p-1 text-gray-400 hover:text-white"
+                title={showPassword ? 'Sembunyikan password' : 'Lihat password'}
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
+          </div>
+
           <button
-            type="button"
-            disabled={isLoading}
-            onClick={handleLogin}
-            className="w-full flex items-center justify-center space-x-2.5 bg-white hover:bg-gray-100 disabled:opacity-50 text-gray-900 font-bold py-3 px-4 rounded-xl shadow-md transition-all active:scale-98"
+            type="submit"
+            disabled={isLoading || !username.trim() || !password}
+            className="w-full flex items-center justify-center space-x-2 bg-[#f95700] hover:bg-[#e04e00] disabled:opacity-50 text-white font-bold py-3 px-4 rounded-xl shadow-md shadow-[#f95700]/25 transition-all active:scale-98"
           >
-            <svg className="w-4 h-4" viewBox="0 0 24 24">
-              <path
-                fill="#4285F4"
-                d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-              />
-              <path
-                fill="#34A853"
-                d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-              />
-              <path
-                fill="#FBBC05"
-                d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
-              />
-              <path
-                fill="#EA4335"
-                d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
-              />
-            </svg>
-            <span>{isLoading ? 'Menghubungkan...' : 'Masuk dengan Google'}</span>
+            <LogIn className="w-4 h-4" />
+            <span>{isLoading ? 'Memverifikasi...' : 'Masuk'}</span>
           </button>
 
           <div className="pt-2 border-t border-[#3d3e3e] flex items-center justify-between text-[11px] text-gray-400">
@@ -135,7 +186,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
               Tutup
             </button>
           </div>
-        </div>
+        </form>
       </div>
     </div>
   );

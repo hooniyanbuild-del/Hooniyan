@@ -1,8 +1,7 @@
 import { initializeApp } from 'firebase/app';
 import {
   getAuth,
-  GoogleAuthProvider,
-  signInWithPopup,
+  signInWithEmailAndPassword,
   signOut,
 } from 'firebase/auth';
 import {
@@ -26,10 +25,30 @@ export const db = initializeFirestore(
 );
 export const auth = getAuth(app);
 
-export const googleProvider = new GoogleAuthProvider();
-googleProvider.setCustomParameters({ prompt: 'select_account' });
+export const SUPERVISOR_AUTH_DOMAIN = 'hooniyan.id';
 
-export const signInWithGoogle = () => signInWithPopup(auth, googleProvider);
+export function resolveSupervisorAuthEmail(usernameOrEmail: string): string {
+  const trimmed = usernameOrEmail.trim().toLowerCase();
+  if (!trimmed) return '';
+  if (trimmed.includes('@')) return trimmed;
+  const normalizedUser = trimmed.replace(/\s+/g, '');
+  if (!normalizedUser) return '';
+  return `${normalizedUser}@${SUPERVISOR_AUTH_DOMAIN}`;
+}
+
+export function formatSupervisorDisplayName(email: string | null): string {
+  if (!email) return 'Pengawas';
+  const suffix = `@${SUPERVISOR_AUTH_DOMAIN}`;
+  if (email.toLowerCase().endsWith(suffix)) {
+    const rawUser = email.slice(0, -suffix.length);
+    return rawUser === 'hooniyanid' ? 'hooniyan id' : rawUser;
+  }
+  return email;
+}
+
+export const signInWithCredentials = (usernameOrEmail: string, password: string) =>
+  signInWithEmailAndPassword(auth, resolveSupervisorAuthEmail(usernameOrEmail), password);
+
 export const signOutUser = () => signOut(auth);
 
 export enum OperationType {

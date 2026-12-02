@@ -69,7 +69,7 @@
     },
     "Milestone": {
       "title": "Milestone",
-      "description": "Weighted construction work stage within a project.",
+      "description": "Weighted RAB construction work item within a project, with checklist/unit tracking.",
       "type": "object",
       "properties": {
         "id": {
@@ -91,6 +91,7 @@
           "enum": ["persiapan", "struktur", "arsitektur", "mep", "finishing"]
         },
         "weight": { "type": "number" },
+        "spkMonth": { "type": "number" },
         "startDate": { "type": "string", "maxLength": 40 },
         "targetEndDate": { "type": "string", "maxLength": 40 },
         "actualEndDate": { "type": "string", "maxLength": 40 },
@@ -99,6 +100,11 @@
           "enum": ["selesai", "dalam_pengerjaan", "tertunda", "belum_mulai"]
         },
         "progressPercent": { "type": "number" },
+        "completedUnits": { "type": "number" },
+        "checkedSubItems": {
+          "type": "array",
+          "description": "Bounded list of completed sub-task IDs (max 15)."
+        },
         "supervisorNotes": { "type": "string", "maxLength": 500 },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -169,7 +175,7 @@
     },
     "SitePhoto": {
       "title": "SitePhoto",
-      "description": "Compressed site progress photo and optional before photo.",
+      "description": "Compressed site progress photo and optional before photo with timeline metadata.",
       "type": "object",
       "properties": {
         "id": {
@@ -190,6 +196,10 @@
         "beforeImageUrl": { "type": "string", "maxLength": 140000 },
         "date": { "type": "string", "maxLength": 60 },
         "time": { "type": "string", "maxLength": 40 },
+        "takenDate": { "type": "string", "maxLength": 40 },
+        "milestoneId": { "type": "string", "maxLength": 128 },
+        "spkMonth": { "type": "number" },
+        "weekNumber": { "type": "number" },
         "phaseName": { "type": "string", "maxLength": 160 },
         "category": { "type": "string", "maxLength": 160 },
         "supervisorName": { "type": "string", "maxLength": 120 },
@@ -347,7 +357,7 @@
     },
     "/projects/{projectId}/milestones/{milestoneId}": {
       "schema": { "$ref": "#/entities/Milestone" },
-      "description": "Project construction milestones with progress percentage and notes."
+      "description": "Project RAB construction work items with progress percentage, checklist/unit progress, and notes."
     },
     "/projects/{projectId}/weeklyRecords/{recordId}": {
       "schema": { "$ref": "#/entities/WeeklyProgress" },
@@ -355,7 +365,7 @@
     },
     "/projects/{projectId}/photos/{photoId}": {
       "schema": { "$ref": "#/entities/SitePhoto" },
-      "description": "Compressed construction site progress photos."
+      "description": "Compressed construction site progress photos with timeline attribution."
     },
     "/projects/{projectId}/messages/{messageId}": {
       "schema": { "$ref": "#/entities/ChatMessage" },

@@ -370,7 +370,7 @@ export async function updateMilestoneInDb(
   const totalCalculated = Number(
     updatedMilestones
       .reduce((acc, m) => acc + m.weight * (m.progressPercent / 100), 0)
-      .toFixed(1)
+      .toFixed(2)
   );
 
   const path = `projects/${projectId}/milestones/${milestoneId}`;
@@ -458,6 +458,47 @@ export async function savePhotoInDb(projectId: string, photo: SitePhoto): Promis
       isMilestoneProof: Boolean(photo.isMilestoneProof),
       createdAt: serverTimestamp(),
     });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function savePhotosBatchInDb(
+  projectId: string,
+  photos: SitePhoto[]
+): Promise<void> {
+  if (photos.length === 0) return;
+  if (photos.length === 1) {
+    await savePhotoInDb(projectId, photos[0]);
+    return;
+  }
+
+  const path = `projects/${projectId}/photos`;
+  try {
+    const batch = writeBatch(db);
+    photos.forEach((photo) => {
+      const photoId = sanitizeId(photo.id);
+      const photoRef = doc(db, 'projects', projectId, 'photos', photoId);
+      batch.set(photoRef, {
+        id: photoId,
+        projectId,
+        title: clip(photo.title, 160, '[belum diisi]'),
+        description: clip(photo.description, 500, '[belum diisi]'),
+        imageUrl: clip(photo.imageUrl, 140000),
+        ...(photo.beforeImageUrl
+          ? { beforeImageUrl: clip(photo.beforeImageUrl, 140000) }
+          : {}),
+        date: clip(photo.date, 60, '[belum diisi]'),
+        time: clip(photo.time, 40, '[belum diisi]'),
+        phaseName: clip(photo.phaseName, 160, '[belum diisi]'),
+        category: clip(photo.category, 160, '[belum diisi]'),
+        supervisorName: clip(photo.supervisorName, 120, '[belum diisi]'),
+        weather: clip(photo.weather, 60, '[belum diisi]'),
+        isMilestoneProof: Boolean(photo.isMilestoneProof),
+        createdAt: serverTimestamp(),
+      });
+    });
+    await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
   }
@@ -601,4 +642,155 @@ export async function deleteNotificationInDb(
     handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
+
+export async function updatePhotoInDb(
+  projectId: string,
+  photoId: string,
+  updates: {
+    title: string;
+    description: string;
+    phaseName: string;
+    date?: string;
+    time?: string;
+  }
+): Promise<void> {
+  const safeId = sanitizeId(photoId);
+  const path = `projects/${projectId}/photos/${safeId}`;
+  const safePhase = clip(updates.phaseName, 160, '[belum diisi]');
+  try {
+    await updateDoc(doc(db, 'projects', projectId, 'photos', safeId), {
+      title: clip(updates.title, 160, '[belum diisi]'),
+      description: clip(updates.description, 500, '[belum diisi]'),
+      phaseName: safePhase,
+      category: safePhase,
+      ...(updates.date ? { date: clip(updates.date, 60, '[belum diisi]') } : {}),
+      ...(updates.time ? { time: clip(updates.time, 40, '[belum diisi]') } : {}),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function updateWeeklyRecordInDb(
+  projectId: string,
+  record: WeeklyProgress,
+  isLatestWeek: boolean
+): Promise<void> {
+  const recordId = `w-${record.week}`;
+  const path = `projects/${projectId}/weeklyRecords/${recordId}`;
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'projects', projectId, 'weeklyRecords', recordId), {
+      planWeekly: Math.max(0, Math.min(100, record.planWeekly)),
+      actualWeekly: Math.max(0, Math.min(100, record.actualWeekly)),
+      planCumulative: Math.max(0, Math.min(100, record.planCumulative)),
+      actualCumulative: Math.max(0, Math.min(100, record.actualCumulative)),
+      deviation: Math.max(-100, Math.min(100, record.deviation)),
+      evaluationStatus: record.evaluationStatus,
+      highlight: clip(record.highlight, 500, '[belum diisi]'),
+    });
+    if (isLatestWeek) {
+      batch.update(doc(db, 'projects', projectId), {
+        currentWeek: Math.max(0, Math.min(520, record.week)),
+        plannedProgress: Math.max(0, Math.min(100, record.planCumulative)),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function syncRabMilestonesInDb(
+  projectId: string,
+  targetMilestones: Milestone[],
+  existingMilestones: Milestone[]
+): Promise<void> {
+  const path = `projects/${projectId}/milestones`;
+  const existingById = new Map(existingMilestones.map((m) => [m.id, m]));
+  const preserveExistingProgress = existingMilestones.length === targetMilestones.length;
+
+  try {
+    const batch = writeBatch(db);
+    let totalWeighted = 0;
+
+    targetMilestones.forEach((m, index) => {
+      const mId = sanitizeId(m.id);
+      const mRef = doc(db, 'projects', projectId, 'milestones', mId);
+      const existing = existingById.get(mId);
+      const progressPercent =
+        preserveExistingProgress && existing ? existing.progressPercent : m.progressPercent;
+      const status: Milestone['status'] =
+        progressPercent >= 100
+          ? 'selesai'
+          : progressPercent > 0
+          ? 'dalam_pengerjaan'
+          : m.status;
+      const notes =
+        preserveExistingProgress && existing?.supervisorNotes
+          ? existing.supervisorNotes
+          : m.supervisorNotes;
+
+      totalWeighted += m.weight * (progressPercent / 100);
+
+      if (existing) {
+        batch.update(mRef, {
+          order: index,
+          name: clip(m.name, 160, '[belum diisi]'),
+          category: m.category,
+          weight: Math.max(0, Math.min(100, m.weight)),
+          startDate: clip(m.startDate, 40, '[belum diisi]'),
+          targetEndDate: clip(m.targetEndDate, 40, '[belum diisi]'),
+          status,
+          progressPercent: Math.max(0, Math.min(100, progressPercent)),
+          supervisorNotes: clip(notes, 500, ''),
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        batch.set(mRef, {
+          id: mId,
+          projectId,
+          order: index,
+          name: clip(m.name, 160, '[belum diisi]'),
+          category: m.category,
+          weight: Math.max(0, Math.min(100, m.weight)),
+          startDate: clip(m.startDate, 40, '[belum diisi]'),
+          targetEndDate: clip(m.targetEndDate, 40, '[belum diisi]'),
+          status,
+          progressPercent: Math.max(0, Math.min(100, progressPercent)),
+          supervisorNotes: clip(notes, 500, ''),
+          updatedAt: serverTimestamp(),
+        });
+      }
+    });
+
+    batch.update(doc(db, 'projects', projectId), {
+      currentProgress: Math.max(0, Math.min(100, Number(totalWeighted.toFixed(2)))),
+      updatedAt: serverTimestamp(),
+    });
+
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function updatePaymentTermStatusInDb(
+  projectId: string,
+  termIndex: number,
+  status: PaymentTerm['status']
+): Promise<void> {
+  const termId = `term-${termIndex + 1}`;
+  const path = `projects/${projectId}/paymentTerms/${termId}`;
+  try {
+    await updateDoc(doc(db, 'projects', projectId, 'paymentTerms', termId), {
+      status,
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+
 

@@ -1,0 +1,16 @@
+{
+  "rewrites": [
+    {
+      "source": "/build/assets/:path*",
+      "destination": "/assets/:path*"
+    },
+    {
+      "source": "/build",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/build/:path*",
+      "destination": "/index.html"
+    }
+  ]
+}

@@ -1,11 +1,11 @@
 # Security Specification — Hooniyan Build
 
 ## Architecture & Access Model
-- Consumer share link (`/`) opens in View-Only mode without login or login buttons.
-- Supervisor access (`/?mode=pengawas`) uses Firebase Auth (verified Google account) for editing milestones, uploading/deleting photos, managing weekly recaps, and deleting test messages/notifications backed by Firestore (`proj-ria-01`).
+- Consumer share link (`/?view=klien`) opens in View-Only mode without login or login buttons.
+- Supervisor access (`/`) uses Firebase Auth (`hooniyanid@hooniyan.id` mapped from `hooniyan id` + password, or verified owner account `hooniyanbuild@gmail.com`) so only authorized supervisors can edit milestones, upload/delete photos, manage weekly recaps, and manage messages/notifications backed by Firestore (`proj-ria-01`).
 - Security rules enforce:
   1. **Default-deny catch-all** (`match /{document=**} { allow read, write: if false; }`).
-  2. **Verified user check** (`isVerifiedUser()`) for all supervisor writes and deletes.
+  2. **Authenticated supervisor check** (`isVerifiedUser()`) strictly restricted to the authorized supervisor credentials (`hooniyanid@hooniyan.id` password account or verified `hooniyanbuild@gmail.com`) for all supervisor writes and deletes.
   3. **Path variable hardening** (`isValidId()` regex + max length 128) on all single-document targets.
   4. **Strict schema & key allowlisting** (`keys().hasAll(...) && keys().hasOnly(...)` on create; `affectedKeys().hasOnly(...)` + full schema validation on update).
   5. **Mandatory string length & numeric bounds** on every field (including bounded compressed photo payloads <= 140,000 chars per image field).
@@ -26,7 +26,7 @@
 1. Shadow key injection (`isAdmin: true`) on `/projects/proj-ria-01` create or update.
 2. Oversized `projectId` (> 128 chars or invalid chars like `proj$bad`) on any path.
 3. Creating a milestone with `progressPercent: 150` (out of `[0, 100]` bounds).
-4. Updating a milestone to change `weight` or `projectId` (outside allowed `affectedKeys`).
+4. Updating a milestone to alter immutable `id` or `projectId`, or unauthenticated write to `weight`.
 5. Creating a `weeklyRecord` without a valid parent project (`projectId: "nonexistent"`).
 6. Creating a `weeklyRecord` with `actualCumulative: -5` or forged `createdAt` timestamp.
 7. Uploading a `SitePhoto` with `imageUrl` exceeding 140,000 characters (resource exhaustion guard).

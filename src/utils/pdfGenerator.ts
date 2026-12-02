@@ -248,7 +248,7 @@ export function generateProjectPdfReport(project: Project) {
   doc.text('Status & Progres', margin + 148, currentY + 4.8);
 
   currentY += 7;
-  const milestones = project.milestones.slice(0, 9);
+  const milestones = project.milestones;
   if (milestones.length === 0) {
     doc.setFillColor(250, 250, 252);
     doc.rect(margin, currentY, pageWidth - margin * 2, 7, 'F');
@@ -259,20 +259,35 @@ export function generateProjectPdfReport(project: Project) {
     currentY += 7;
   } else {
     milestones.forEach((m, idx) => {
+      if (currentY > pageHeight - 24) {
+        doc.addPage();
+        currentY = 16;
+        doc.setFillColor(30, 38, 48);
+        doc.rect(margin, currentY, pageWidth - margin * 2, 7, 'F');
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(7.5);
+        doc.setTextColor(255, 255, 255);
+        doc.text('Item Pekerjaan (Lanjutan)', margin + 3, currentY + 4.8);
+        doc.text('Bobot (%)', margin + 90, currentY + 4.8);
+        doc.text('Target Selesai', margin + 115, currentY + 4.8);
+        doc.text('Status & Progres', margin + 148, currentY + 4.8);
+        currentY += 7;
+      }
+
       const isEven = idx % 2 === 0;
       if (isEven) {
         doc.setFillColor(255, 255, 255);
       } else {
         doc.setFillColor(246, 248, 250);
       }
-      doc.rect(margin, currentY, pageWidth - margin * 2, 6, 'F');
+      doc.rect(margin, currentY, pageWidth - margin * 2, 5.5, 'F');
 
       doc.setFont('helvetica', 'normal');
-      doc.setFontSize(7.5);
+      doc.setFontSize(7.2);
       doc.setTextColor(30, 35, 45);
-      doc.text(m.name.length > 50 ? m.name.substring(0, 50) + '...' : m.name, margin + 3, currentY + 4.2);
-      doc.text(`${m.weight.toFixed(1)}%`, margin + 92, currentY + 4.2);
-      doc.text(m.targetEndDate, margin + 115, currentY + 4.2);
+      doc.text(m.name.length > 50 ? m.name.substring(0, 50) + '...' : m.name, margin + 3, currentY + 3.9);
+      doc.text(`${m.weight.toFixed(2)}%`, margin + 92, currentY + 3.9);
+      doc.text(m.targetEndDate, margin + 115, currentY + 3.9);
 
       const statusLabel = m.status === 'selesai' ? 'SELESAI (100%)' : m.status === 'dalam_pengerjaan' ? `PROSES (${m.progressPercent}%)` : 'MENUNGGU';
       doc.setFont('helvetica', 'bold');
@@ -283,10 +298,15 @@ export function generateProjectPdfReport(project: Project) {
       } else {
         doc.setTextColor(130, 140, 150);
       }
-      doc.text(statusLabel, margin + 148, currentY + 4.2);
+      doc.text(statusLabel, margin + 148, currentY + 3.9);
 
-      currentY += 6;
+      currentY += 5.5;
     });
+  }
+
+  if (currentY + 52 > pageHeight - 12) {
+    doc.addPage();
+    currentY = 18;
   }
 
   // Catatan Pengawas & Rekomendasi
@@ -339,11 +359,19 @@ export function generateProjectPdfReport(project: Project) {
     doc.text(sig.name, x + 4, currentY + 22);
   });
 
-  // Footer page 1
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(7);
-  doc.setTextColor(140, 150, 160);
-  doc.text('Hooniyan Build System | Dokumen sah laporan kemajuan proyek konstruksi perumahan | Halaman 1 dari 1', margin, pageHeight - 6);
+  // Footer across pages
+  const totalPages = doc.getNumberOfPages();
+  for (let p = 1; p <= totalPages; p += 1) {
+    doc.setPage(p);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7);
+    doc.setTextColor(140, 150, 160);
+    doc.text(
+      `Hooniyan Build System | Dokumen sah laporan kemajuan proyek konstruksi perumahan | Halaman ${p} dari ${totalPages}`,
+      margin,
+      pageHeight - 6
+    );
+  }
 
   // Save PDF to browser download
   const safeFilename = `Laporan_Progres_${project.contractNumber.replace(/[^a-zA-Z0-9]/g, '_')}_W${project.currentWeek}.pdf`;

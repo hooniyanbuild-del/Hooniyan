@@ -45,7 +45,7 @@ export const LiveChatTab: React.FC<LiveChatTabProps> = ({
   };
 
   return (
-    <div className="bg-[#282929] border border-[#444545] rounded-3xl overflow-hidden flex flex-col h-[580px] shadow-xl max-w-2xl lg:max-w-4xl mx-auto pb-16 sm:pb-0">
+    <div className="bg-[#282929] border border-[#444545] rounded-3xl overflow-hidden flex flex-col h-[580px] sm:h-[calc(100vh-195px)] min-h-[520px] shadow-xl w-full max-w-[1600px] mx-auto pb-16 sm:pb-0">
       {/* Top Bar */}
       <div className="p-3.5 bg-[#202121] border-b border-[#3d3e3e] flex items-center justify-between">
         <div className="flex items-center space-x-3">

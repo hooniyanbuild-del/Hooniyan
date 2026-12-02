@@ -66,7 +66,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
       </nav>
 
       {/* 2. Desktop & Tablet Clean Segmented Top Pills */}
-      <div className="hidden sm:flex justify-center mb-6 no-print max-w-2xl lg:max-w-4xl mx-auto">
+      <div className="hidden sm:flex justify-center mb-6 no-print w-full max-w-[1600px] mx-auto">
         <div className="bg-[#282929] border border-[#444545] p-1.5 rounded-2xl flex items-center space-x-1 shadow-lg">
           {tabs.map((tab) => {
             const Icon = tab.icon;

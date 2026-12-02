@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { Project, UserRole, ProjectNotification } from '../types/project';
 
+import { formatSupervisorDisplayName } from '../firebase';
 import hooniyanLogo from '../assets/Hooniyan_logo.png';
 
 interface HeaderProps {
@@ -36,8 +37,8 @@ export const Header: React.FC<HeaderProps> = ({
   const unreadCount = notifications.filter((n) => !n.read).length;
 
   return (
-    <header className="sticky top-0 z-40 bg-[#282929]/95 backdrop-blur-md border-b border-[#444545] px-4 py-3">
-      <div className="max-w-2xl lg:max-w-4xl mx-auto flex items-center justify-between gap-2">
+    <header className="sticky top-0 z-40 bg-[#282929]/95 backdrop-blur-md border-b border-[#444545] px-4 sm:px-6 lg:px-10 py-3">
+      <div className="w-full max-w-[1600px] mx-auto flex items-center justify-between gap-2">
         {/* Brand Logo */}
         <div className="flex items-center shrink-0">
           <img
@@ -52,7 +53,11 @@ export const Header: React.FC<HeaderProps> = ({
           {/* Mode Indicator */}
           <div
             className="flex items-center space-x-1.5 px-2.5 py-1.5 bg-[#202121] border border-[#3d3e3e] rounded-xl text-xs font-medium text-gray-200"
-            title={signedInEmail ? `Masuk sebagai ${signedInEmail}` : 'Mode Lihat Saja'}
+            title={
+              signedInEmail
+                ? `Masuk sebagai ${formatSupervisorDisplayName(signedInEmail)}`
+                : 'Mode Lihat Saja'
+            }
           >
             {activeRole === 'klien' ? (
               <>
@@ -101,7 +106,7 @@ export const Header: React.FC<HeaderProps> = ({
               type="button"
               onClick={onSignOut}
               className="flex items-center space-x-1.5 px-2.5 py-1.5 bg-[#2e2f2f] hover:bg-[#383939] border border-[#484949] text-gray-300 hover:text-white rounded-xl text-xs font-semibold transition-colors active:scale-95"
-              title="Keluar dari akun Pengawas"
+              title="Keluar dari mode Pengawas"
             >
               <LogOut className="w-3.5 h-3.5 text-gray-400" />
               <span className="hidden sm:inline">Keluar</span>
@@ -111,7 +116,7 @@ export const Header: React.FC<HeaderProps> = ({
               type="button"
               onClick={onOpenLogin}
               className="flex items-center space-x-1.5 px-3 py-1.5 bg-[#f95700] hover:bg-[#e04e00] text-white rounded-xl text-xs font-bold transition-colors active:scale-95"
-              title="Masuk dengan akun Google Pengawas"
+              title="Masuk Pengawas (User & Password)"
             >
               <LogIn className="w-3.5 h-3.5" />
               <span>Masuk</span>
