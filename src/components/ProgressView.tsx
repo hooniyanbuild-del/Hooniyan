@@ -175,9 +175,9 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
   };
 
   return (
-    <div className="space-y-4 pb-20 sm:pb-8 w-full max-w-[1600px] mx-auto">
+    <div className="space-y-4 pb-20 sm:pb-8 w-full max-w-[1440px] mx-auto">
       {/* Subtab Segmented Switcher */}
-      <div className="bg-[#282929] p-1 rounded-2xl border border-[#444545] flex items-center">
+      <div className="bg-[#252627] p-1 rounded-xl border border-[#353637] flex items-center">
         <button
           onClick={() => setSubTab('mingguan')}
           className={`flex-1 py-2.5 text-xs font-bold rounded-xl transition-all flex items-center justify-center space-x-1.5 ${

@@ -448,7 +448,7 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-[#363737] text-gray-100 flex flex-col font-sans selection:bg-[#f95700] selection:text-white">
+    <div className="min-h-screen bg-[#1b1c1d] text-gray-100 flex flex-col font-sans selection:bg-[#f95700] selection:text-white">
       {/* 1. Header */}
       <Header
         currentProject={project}
@@ -456,6 +456,9 @@ export default function App() {
         signedInEmail={signedInEmail}
         showLoginButton={!isConsumerShareLink}
         notifications={effectiveNotifications}
+        activeTab={activeTab}
+        onChangeTab={setActiveTab}
+        unreadChatCount={unreadChatCount}
         onOpenNotifications={() => setIsNotificationOpen(true)}
         onOpenLogin={() => setIsLoginModalOpen(true)}
         onOpenShare={() => setIsShareModalOpen(true)}
@@ -463,7 +466,7 @@ export default function App() {
       />
 
       {/* 2. Main Content */}
-      <main className="flex-1 px-3 sm:px-6 lg:px-10 pt-4 pb-16 sm:pb-8">
+      <main className="flex-1 px-4 sm:px-6 lg:px-8 pt-5 pb-20 sm:pb-10">
         <BottomNav
           activeTab={activeTab}
           onChangeTab={setActiveTab}
@@ -472,7 +475,7 @@ export default function App() {
         />
 
         {isLoadingDb && (
-          <div className="w-full max-w-[1600px] mx-auto mb-4 bg-[#282929] border border-[#444545] rounded-2xl px-4 py-3 text-xs text-gray-300 text-center">
+          <div className="w-full max-w-[1440px] mx-auto mb-4 bg-[#252627] border border-[#353637] rounded-2xl px-4 py-3 text-xs text-gray-300 text-center">
             Menyinkronkan data proyek...
           </div>
         )}

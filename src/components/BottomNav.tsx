@@ -1,9 +1,9 @@
 import React from 'react';
-import { 
-  Home, 
-  TrendingUp, 
-  Camera, 
-  MessageSquare 
+import {
+  Home,
+  TrendingUp,
+  Camera,
+  MessageSquare,
 } from 'lucide-react';
 import { UserRole } from '../types/project';
 
@@ -31,7 +31,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   return (
     <>
       {/* 1. Mobile Fixed Bottom Navigation Bar */}
-      <nav className="fixed bottom-0 inset-x-0 z-40 bg-[#282929]/95 backdrop-blur-lg border-t border-[#444545] px-2 py-1.5 sm:hidden no-print">
+      <nav className="fixed bottom-0 inset-x-0 z-40 bg-[#202122]/95 backdrop-blur-lg border-t border-[#343536] px-2 py-1.5 sm:hidden no-print">
         <div className="grid grid-cols-4 gap-1 max-w-md mx-auto">
           {tabs.map((tab) => {
             const Icon = tab.icon;
@@ -41,7 +41,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
               <button
                 key={tab.id}
                 onClick={() => onChangeTab(tab.id)}
-                className={`flex flex-col items-center justify-center py-1.5 px-1 rounded-2xl relative transition-all active:scale-95 ${
+                className={`flex flex-col items-center justify-center py-1.5 px-1 rounded-xl relative transition-all active:scale-95 ${
                   isActive
                     ? 'text-[#f95700] font-bold'
                     : 'text-gray-400 hover:text-gray-200'
@@ -50,24 +50,21 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                 <div className="relative">
                   <Icon className={`w-5 h-5 ${isActive ? 'stroke-[2.5]' : 'stroke-2'}`} />
                   {tab.badge && tab.badge > 0 ? (
-                    <span className="absolute -top-1 -right-2 bg-[#f95700] text-white text-[9px] font-black w-4 h-4 rounded-full flex items-center justify-center ring-2 ring-[#282929]">
+                    <span className="absolute -top-1 -right-2 bg-[#f95700] text-white text-[9px] font-black w-4 h-4 rounded-full flex items-center justify-center ring-2 ring-[#202122]">
                       {tab.badge}
                     </span>
                   ) : null}
                 </div>
                 <span className="text-[10px] mt-1 font-medium">{tab.label}</span>
-                {isActive && (
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#f95700] mt-0.5"></span>
-                )}
               </button>
             );
           })}
         </div>
       </nav>
 
-      {/* 2. Desktop & Tablet Clean Segmented Top Pills */}
-      <div className="hidden sm:flex justify-center mb-6 no-print w-full max-w-[1600px] mx-auto">
-        <div className="bg-[#282929] border border-[#444545] p-1.5 rounded-2xl flex items-center space-x-1 shadow-lg">
+      {/* 2. Small Tablet (sm only; md+ uses Header nav) */}
+      <div className="hidden sm:flex md:hidden justify-center mb-5 no-print w-full max-w-[1440px] mx-auto">
+        <div className="bg-[#252627] border border-[#353637] p-1 rounded-xl flex items-center gap-1">
           {tabs.map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
@@ -76,16 +73,16 @@ export const BottomNav: React.FC<BottomNavProps> = ({
               <button
                 key={tab.id}
                 onClick={() => onChangeTab(tab.id)}
-                className={`flex items-center space-x-2 px-5 py-2.5 rounded-xl text-xs font-bold transition-all ${
+                className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-colors ${
                   isActive
-                    ? 'bg-[#f95700] text-white shadow-md shadow-[#f95700]/25'
-                    : 'text-gray-400 hover:text-white hover:bg-[#383939]'
+                    ? 'bg-[#f95700] text-white font-bold'
+                    : 'text-gray-400 hover:text-white hover:bg-[#303132]'
                 }`}
               >
                 <Icon className="w-4 h-4" />
                 <span>{tab.label}</span>
                 {tab.badge && tab.badge > 0 ? (
-                  <span className="bg-white text-[#f95700] text-[10px] font-black px-1.5 py-0.2 rounded-full">
+                  <span className="bg-white text-[#f95700] text-[10px] font-black px-1.5 py-0.2 rounded-md">
                     {tab.badge}
                   </span>
                 ) : null}

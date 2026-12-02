@@ -12,6 +12,9 @@ import {
   ChevronRight,
   Layers,
   Clock,
+  ZoomIn,
+  ZoomOut,
+  RotateCcw,
 } from 'lucide-react';
 import { Milestone, SitePhoto, UserRole } from '../types/project';
 import { BeforeAfterSlider } from './BeforeAfterSlider';
@@ -65,6 +68,29 @@ export const PhotoGalleryTab: React.FC<PhotoGalleryTabProps> = ({
   const [editDate, setEditDate] = useState('');
   const [editTime, setEditTime] = useState('');
   const [isSavingEdit, setIsSavingEdit] = useState(false);
+
+  const [zoomLevel, setZoomLevel] = useState(1);
+  const [panOffset, setPanOffset] = useState({ x: 0, y: 0 });
+  const [isPanning, setIsPanning] = useState(false);
+  const panDragRef = React.useRef({
+    active: false,
+    moved: false,
+    startX: 0,
+    startY: 0,
+    originX: 0,
+    originY: 0,
+  });
+  const groupRowRefs = React.useRef<Record<string, HTMLDivElement | null>>({});
+
+  const scrollGroupRow = (phaseName: string, direction: 'left' | 'right') => {
+    const el = groupRowRefs.current[phaseName];
+    if (!el) return;
+    const step = Math.max(280, Math.round(el.clientWidth * 0.75));
+    el.scrollBy({
+      left: direction === 'right' ? step : -step,
+      behavior: 'smooth',
+    });
+  };
 
   const beforeAfterPhotos = useMemo(
     () => photos.filter((p) => Boolean(p.beforeImageUrl)),
@@ -137,10 +163,25 @@ export const PhotoGalleryTab: React.FC<PhotoGalleryTabProps> = ({
     }
   }, [initialEditPhotoId, photos, currentRole, onClearInitialEditPhoto]);
 
-  // Keyboard arrow navigation in preview modal
+  // Reset zoom & pan whenever selected photo changes
+  useEffect(() => {
+    setZoomLevel(1);
+    setPanOffset({ x: 0, y: 0 });
+    setIsPanning(false);
+  }, [selectedPhoto?.id]);
+
+  // Keyboard navigation & zoom in preview modal
   const selectedIndex = selectedPhoto
     ? filteredPhotos.findIndex((p) => p.id === selectedPhoto.id)
     : -1;
+
+  const updateZoom = (nextZoom: number) => {
+    const clamped = Math.min(4, Math.max(1, Number(nextZoom.toFixed(2))));
+    setZoomLevel(clamped);
+    if (clamped <= 1) {
+      setPanOffset({ x: 0, y: 0 });
+    }
+  };
 
   useEffect(() => {
     if (!selectedPhoto || editingPhotoId === selectedPhoto.id) return;
@@ -153,6 +194,20 @@ export const PhotoGalleryTab: React.FC<PhotoGalleryTabProps> = ({
         selectedIndex < filteredPhotos.length - 1
       ) {
         setSelectedPhoto(filteredPhotos[selectedIndex + 1]);
+      } else if (e.key === '+' || e.key === '=') {
+        e.preventDefault();
+        setZoomLevel((z) => Math.min(4, Number((z + 0.5).toFixed(2))));
+      } else if (e.key === '-') {
+        e.preventDefault();
+        setZoomLevel((z) => {
+          const next = Math.max(1, Number((z - 0.5).toFixed(2)));
+          if (next <= 1) setPanOffset({ x: 0, y: 0 });
+          return next;
+        });
+      } else if (e.key === '0') {
+        e.preventDefault();
+        setZoomLevel(1);
+        setPanOffset({ x: 0, y: 0 });
       } else if (e.key === 'Escape') {
         setSelectedPhoto(null);
       }
@@ -210,13 +265,17 @@ export const PhotoGalleryTab: React.FC<PhotoGalleryTabProps> = ({
     }
   };
 
-  const renderPhotoCard = (photo: SitePhoto, showPhaseBadge: boolean) => {
+  const renderPhotoCard = (
+    photo: SitePhoto,
+    showPhaseBadge: boolean,
+    extraClassName = ''
+  ) => {
     const isEditingThis = editingPhotoId === photo.id;
     return (
       <div
         key={photo.id}
         onClick={() => !isEditingThis && setSelectedPhoto(photo)}
-        className="bg-[#282929] border border-[#444545] hover:border-[#f95700]/60 rounded-2xl overflow-hidden shadow-lg cursor-pointer group flex flex-col transition-colors"
+        className={`bg-[#1f2021] border border-[#323334] hover:border-[#f95700]/60 rounded-2xl overflow-hidden cursor-pointer group flex flex-col transition-colors ${extraClassName}`}
       >
         <div className="relative aspect-4/3 bg-black overflow-hidden">
           <img
@@ -378,9 +437,9 @@ export const PhotoGalleryTab: React.FC<PhotoGalleryTabProps> = ({
   };
 
   return (
-    <div className="space-y-4 w-full max-w-[1600px] mx-auto pb-20 sm:pb-8">
+    <div className="space-y-4 w-full max-w-[1440px] mx-auto pb-20 sm:pb-8">
       {/* Header */}
-      <div className="bg-[#282929] border border-[#444545] rounded-3xl p-4 sm:p-5 shadow-lg space-y-3">
+      <div className="bg-[#252627] border border-[#353637] rounded-2xl p-4 sm:p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div>
             <h3 className="text-base font-bold text-white flex items-center gap-2">
@@ -554,15 +613,15 @@ export const PhotoGalleryTab: React.FC<PhotoGalleryTabProps> = ({
         </div>
       )}
 
-      {/* Grouped View (Default) */}
+      {/* Grouped View (Default) — Horizontal Single-Row Strip per Stage */}
       {viewMode === 'grouped' && filteredGroups.length > 0 && (
         <div className="space-y-4">
           {filteredGroups.map((group) => (
             <section
               key={group.phaseName}
-              className="bg-[#282929]/70 border border-[#3d3e3e] rounded-3xl p-4 sm:p-5 space-y-3.5"
+              className="bg-[#252627] border border-[#353637] rounded-2xl p-4 sm:p-5 space-y-3.5"
             >
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#3d3e3e]">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#323334]">
                 <div className="flex items-center space-x-2 min-w-0">
                   <span className="w-2 h-2 rounded-full bg-[#f95700] shrink-0" />
                   <h4 className="text-xs sm:text-sm font-bold text-white truncate">
@@ -571,18 +630,46 @@ export const PhotoGalleryTab: React.FC<PhotoGalleryTabProps> = ({
                 </div>
                 <div className="flex items-center space-x-2 shrink-0">
                   {typeof group.progressPercent === 'number' && (
-                    <span className="text-[10px] font-bold bg-[#202121] border border-[#3d3e3e] text-gray-200 px-2 py-0.5 rounded-lg">
+                    <span className="text-[11px] font-semibold text-gray-300 tabular-nums">
                       Progres {group.progressPercent}%
                     </span>
                   )}
-                  <span className="text-[10px] font-bold bg-[#f95700]/15 border border-[#f95700]/30 text-[#f95700] px-2.5 py-0.5 rounded-lg">
-                    {group.items.length} Foto
-                  </span>
+                  {group.items.length > 1 && (
+                    <div className="hidden sm:flex items-center gap-1 pl-1">
+                      <button
+                        type="button"
+                        onClick={() => scrollGroupRow(group.phaseName, 'left')}
+                        className="p-1 rounded-lg bg-[#2d2e30] hover:bg-[#38393b] border border-[#3d3e40] text-gray-200 transition-colors"
+                        title="Geser ke kiri"
+                      >
+                        <ChevronLeft className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => scrollGroupRow(group.phaseName, 'right')}
+                        className="p-1 rounded-lg bg-[#2d2e30] hover:bg-[#38393b] border border-[#3d3e40] text-gray-200 transition-colors"
+                        title="Geser ke kanan"
+                      >
+                        <ChevronRight className="w-4 h-4" />
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
-                {group.items.map((photo) => renderPhotoCard(photo, false))}
+              <div
+                ref={(el) => {
+                  groupRowRefs.current[group.phaseName] = el;
+                }}
+                className="flex flex-nowrap gap-3.5 overflow-x-auto pb-2 snap-x snap-mandatory scroll-smooth"
+              >
+                {group.items.map((photo) =>
+                  renderPhotoCard(
+                    photo,
+                    false,
+                    'shrink-0 w-[76vw] sm:w-[270px] lg:w-[290px] snap-start'
+                  )
+                )}
               </div>
             </section>
           ))}
@@ -599,37 +686,77 @@ export const PhotoGalleryTab: React.FC<PhotoGalleryTabProps> = ({
       {/* Modal Preview Lightbox */}
       {selectedPhoto && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/85 backdrop-blur-sm"
           onClick={() => {
             setEditingPhotoId(null);
             setSelectedPhoto(null);
           }}
         >
           <div
-            className="w-full max-w-4xl bg-[#282929] border border-[#444545] rounded-2xl overflow-hidden flex flex-col max-h-[92vh]"
+            className={`${
+              editingPhotoId === selectedPhoto.id
+                ? 'w-full max-w-lg'
+                : 'w-fit max-w-[94vw] min-w-[290px] sm:min-w-[360px]'
+            } bg-[#252627] border border-[#353637] rounded-2xl overflow-hidden flex flex-col max-h-[94vh] shadow-2xl`}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="p-3 bg-[#202121] border-b border-[#3d3e3e] flex items-center justify-between gap-2">
-              <div className="min-w-0">
+            <div className="px-3.5 py-2.5 bg-[#202122] border-b border-[#343536] flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0 max-w-[240px] sm:max-w-xs">
                 <h4 className="text-xs font-bold text-white truncate">{selectedPhoto.title}</h4>
-                <p className="text-[10px] text-gray-400 truncate">
+                <p className="text-[10px] text-gray-400 truncate tabular-nums">
                   {selectedPhoto.phaseName}
                   {filteredPhotos.length > 1 && selectedIndex >= 0
-                    ? ` • Foto ${selectedIndex + 1} dari ${filteredPhotos.length}`
+                    ? ` · Foto ${selectedIndex + 1} dari ${filteredPhotos.length}`
                     : ''}
                 </p>
               </div>
-              <div className="flex items-center space-x-2 shrink-0">
+              <div className="flex items-center gap-1.5 shrink-0">
+                {editingPhotoId !== selectedPhoto.id && (
+                  <div className="flex items-center bg-[#2a2b2d] border border-[#3a3b3c] rounded-lg p-0.5 text-[11px]">
+                    <button
+                      type="button"
+                      disabled={zoomLevel <= 1}
+                      onClick={() => updateZoom(zoomLevel - 0.5)}
+                      className="p-1 text-gray-200 hover:text-white disabled:opacity-35 rounded-md"
+                      title="Perkecil (-)"
+                    >
+                      <ZoomOut className="w-3.5 h-3.5" />
+                    </button>
+                    <span className="px-1.5 font-semibold text-gray-200 tabular-nums min-w-[42px] text-center">
+                      {Math.round(zoomLevel * 100)}%
+                    </span>
+                    <button
+                      type="button"
+                      disabled={zoomLevel >= 4}
+                      onClick={() => updateZoom(zoomLevel + 0.5)}
+                      className="p-1 text-gray-200 hover:text-white disabled:opacity-35 rounded-md"
+                      title="Perbesar (+)"
+                    >
+                      <ZoomIn className="w-3.5 h-3.5" />
+                    </button>
+                    {zoomLevel > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => updateZoom(1)}
+                        className="p-1 text-[#f95700] hover:text-white rounded-md"
+                        title="Reset zoom (0)"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                )}
+
                 {currentRole === 'pengawas' &&
                   onUpdatePhoto &&
                   editingPhotoId !== selectedPhoto.id && (
                     <button
                       type="button"
                       onClick={() => handleStartEdit(selectedPhoto)}
-                      className="flex items-center space-x-1 text-[11px] font-semibold text-gray-200 hover:text-white px-2.5 py-1 rounded-lg bg-[#282929] border border-[#3d3e3e]"
+                      className="flex items-center space-x-1 text-[11px] font-semibold text-gray-200 hover:text-white px-2.5 py-1 rounded-lg bg-[#2a2b2d] border border-[#3a3b3c]"
                     >
                       <Pencil className="w-3.5 h-3.5 text-[#f95700]" />
-                      <span>Koreksi</span>
+                      <span className="hidden sm:inline">Koreksi</span>
                     </button>
                   )}
                 {currentRole === 'pengawas' &&
@@ -659,7 +786,7 @@ export const PhotoGalleryTab: React.FC<PhotoGalleryTabProps> = ({
                       className="flex items-center space-x-1 text-[11px] font-semibold text-red-400 hover:text-red-300 px-2.5 py-1 rounded-lg bg-red-500/10"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
-                      <span className="hidden sm:inline">Hapus Foto</span>
+                      <span className="hidden sm:inline">Hapus</span>
                     </button>
                   ))}
                 <button
@@ -668,19 +795,80 @@ export const PhotoGalleryTab: React.FC<PhotoGalleryTabProps> = ({
                     setEditingPhotoId(null);
                     setSelectedPhoto(null);
                   }}
-                  className="text-gray-400 hover:text-white"
+                  className="p-1 text-gray-400 hover:text-white"
+                  title="Tutup (Esc)"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
             </div>
 
-            <div className="p-3 overflow-y-auto">
-              <div className="relative flex items-center justify-center bg-black rounded-xl overflow-hidden">
+            <div className="p-2.5 sm:p-3 overflow-y-auto flex flex-col">
+              <div
+                onWheel={(e) => {
+                  if (editingPhotoId === selectedPhoto.id) return;
+                  e.preventDefault();
+                  const delta = e.deltaY < 0 ? 0.25 : -0.25;
+                  updateZoom(zoomLevel + delta);
+                }}
+                onPointerDown={(e) => {
+                  if (zoomLevel <= 1 || editingPhotoId === selectedPhoto.id) return;
+                  if ((e.target as HTMLElement).closest('button')) return;
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  panDragRef.current = {
+                    active: true,
+                    moved: false,
+                    startX: e.clientX,
+                    startY: e.clientY,
+                    originX: panOffset.x,
+                    originY: panOffset.y,
+                  };
+                  setIsPanning(true);
+                }}
+                onPointerMove={(e) => {
+                  if (!panDragRef.current.active) return;
+                  const dx = e.clientX - panDragRef.current.startX;
+                  const dy = e.clientY - panDragRef.current.startY;
+                  if (Math.abs(dx) > 4 || Math.abs(dy) > 4) {
+                    panDragRef.current.moved = true;
+                  }
+                  setPanOffset({
+                    x: panDragRef.current.originX + dx,
+                    y: panDragRef.current.originY + dy,
+                  });
+                }}
+                onPointerUp={() => {
+                  panDragRef.current.active = false;
+                  setIsPanning(false);
+                }}
+                onPointerCancel={() => {
+                  panDragRef.current.active = false;
+                  setIsPanning(false);
+                }}
+                onClick={(e) => {
+                  if (editingPhotoId === selectedPhoto.id) return;
+                  if ((e.target as HTMLElement).closest('button')) return;
+                  if (panDragRef.current.moved) {
+                    panDragRef.current.moved = false;
+                    return;
+                  }
+                  updateZoom(zoomLevel === 1 ? 2 : 1);
+                }}
+                className={`relative flex items-center justify-center bg-black rounded-xl overflow-hidden select-none touch-none ${
+                  zoomLevel > 1 ? 'cursor-grab active:cursor-grabbing' : 'cursor-zoom-in'
+                }`}
+              >
                 <img
                   src={selectedPhoto.imageUrl}
                   alt={selectedPhoto.title}
-                  className="w-full max-h-[55vh] object-contain"
+                  draggable={false}
+                  style={{
+                    transform: `translate(${panOffset.x}px, ${panOffset.y}px) scale(${zoomLevel})`,
+                    transformOrigin: 'center center',
+                  }}
+                  className={`block w-auto h-auto max-w-[88vw] max-h-[75vh] object-contain ${
+                    isPanning ? '' : 'transition-transform duration-150'
+                  }`}
                 />
 
                 {filteredPhotos.length > 1 && editingPhotoId !== selectedPhoto.id && (
@@ -688,9 +876,10 @@ export const PhotoGalleryTab: React.FC<PhotoGalleryTabProps> = ({
                     <button
                       type="button"
                       disabled={selectedIndex <= 0}
-                      onClick={() =>
-                        selectedIndex > 0 && setSelectedPhoto(filteredPhotos[selectedIndex - 1])
-                      }
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (selectedIndex > 0) setSelectedPhoto(filteredPhotos[selectedIndex - 1]);
+                      }}
                       className="absolute left-2 top-1/2 -translate-y-1/2 p-2 rounded-full bg-black/70 hover:bg-black text-white disabled:opacity-25 transition-opacity"
                       title="Foto sebelumnya"
                     >
@@ -699,11 +888,12 @@ export const PhotoGalleryTab: React.FC<PhotoGalleryTabProps> = ({
                     <button
                       type="button"
                       disabled={selectedIndex < 0 || selectedIndex >= filteredPhotos.length - 1}
-                      onClick={() =>
-                        selectedIndex >= 0 &&
-                        selectedIndex < filteredPhotos.length - 1 &&
-                        setSelectedPhoto(filteredPhotos[selectedIndex + 1])
-                      }
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (selectedIndex >= 0 && selectedIndex < filteredPhotos.length - 1) {
+                          setSelectedPhoto(filteredPhotos[selectedIndex + 1]);
+                        }
+                      }}
                       className="absolute right-2 top-1/2 -translate-y-1/2 p-2 rounded-full bg-black/70 hover:bg-black text-white disabled:opacity-25 transition-opacity"
                       title="Foto berikutnya"
                     >
